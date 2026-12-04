@@ -18,23 +18,28 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
+      # pinned to the same versions as upstream's own workflows
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24.x
+          cache: pnpm
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Test
-        run: yarn test:app --watch=false
+        run: pnpm test:app --watch=false
 
-      # Not `yarn build`, which enables tracking and Sentry reporting to
+      # Not `pnpm build`, which enables tracking and Sentry reporting to
       # Excalidraw's own accounts.
       - name: Build
         run: |
-          yarn build:app:docker
-          yarn build:version
+          pnpm build:app:docker
+          pnpm build:version
 
       # Force-pushed as a single commit, so the repo doesn't keep every build.
       - name: Publish build to the deploy branch

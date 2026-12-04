@@ -6,39 +6,44 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Structure
 
-Excalidraw is a Yarn 1 workspaces monorepo:
+Excalidraw is a pnpm workspaces monorepo:
 
 - `packages/excalidraw/`: the React component library published as `@excalidraw/excalidraw`
-- `packages/element/`: element model, geometry, binding, `Scene` and `Store`
+- `packages/element/`: element model, geometry, binding and `Scene`
+- `packages/history/`: `Store`, deltas and undo/redo history
 - `packages/common/`, `packages/math/`, `packages/utils/`: shared helpers, geometry primitives and export utilities
+- `packages/sloppy/`: hand-drawn shape generation, ported from roughjs
 - `packages/fractional-indexing/`, `packages/laser-pointer/`: small standalone libraries
 - `excalidraw-app/`: the excalidraw.com app (collaboration, Firebase, PWA, local persistence)
 - `examples/`: integration examples (Next.js, browser script)
-- `dev-docs/`: Docusaurus docs site, with its own `yarn.lock`
+- `dev-docs/`: Docusaurus docs site, with its own lockfile
 
 Editor features belong in `packages/*`. App-only features belong in `excalidraw-app/`.
 
 ## Commands
 
+Requires Node >= 22.13 and pnpm >= 11 (see `packageManager` in `package.json`).
+
 ```bash
-yarn start                # Dev server, port 3001 (VITE_APP_PORT in .env.development)
-yarn build                # Build the app
-yarn build:packages       # Build all packages in dependency order
+pnpm install              # Install dependencies
+pnpm start                # Dev server, port 3001 (VITE_APP_PORT in .env.development)
+pnpm build                # Build the app
+pnpm build:packages       # Build all packages in dependency order
 
-yarn test:app --watch=false                    # All tests (plain `yarn test` starts watch mode)
-yarn test:app path/to/file.test.tsx --watch=false        # One file
-yarn test:app path/to/file.test.tsx -t "name" --watch=false   # One test by name
-yarn test:update          # All tests once, updating snapshots
-yarn test:coverage        # Tests with coverage thresholds
+pnpm test:app --watch=false                    # All tests (plain `pnpm test` starts watch mode)
+pnpm test:app path/to/file.test.tsx --watch=false        # One file
+pnpm test:app path/to/file.test.tsx -t "name" --watch=false   # One test by name
+pnpm test:update          # All tests once, updating snapshots
+pnpm test:coverage        # Tests with coverage thresholds
 
-yarn test:typecheck       # tsc
-yarn test:code            # ESLint (--max-warnings=0)
-yarn test:other           # Prettier check for css/scss/json/md/html/yml
-yarn test:all             # Typecheck, ESLint, Prettier and tests
-yarn fix                  # Auto-fix Prettier and ESLint issues
+pnpm test:typecheck       # tsc
+pnpm test:code            # ESLint (--max-warnings=0)
+pnpm test:other           # Prettier check for css/scss/json/md/html/yml
+pnpm test:all             # Typecheck, ESLint, Prettier and tests
+pnpm fix                  # Auto-fix Prettier and ESLint issues
 ```
 
-Run `yarn test:update` before committing and review the snapshot diff, since the command accepts every change. The pre-commit hook is disabled, so nothing runs lint locally. PR CI runs `test:other`, `test:code` and `test:typecheck`.
+Run `pnpm test:update` before committing and review the snapshot diff, since the command accepts every change. PR CI runs `test:other`, `test:code` and `test:typecheck`.
 
 To see the full DOM in testing-library failures, run with `VITE_DEBUG_DOM=true`.
 
@@ -66,7 +71,7 @@ Merge rather than rebase, because `custom` is pushed and shared.
 
 ## Deployment
 
-A push to `custom` runs `.github/workflows/deploy-droplet.yml`: tests, then `yarn build:app:docker`, then a force-push of the output to the `deploy` branch, then SSH to the droplet. Don't use `yarn build` for this, because it enables tracking and Sentry reporting to Excalidraw's accounts.
+A push to `custom` runs `.github/workflows/deploy-droplet.yml`: tests, then `pnpm build:app:docker`, then a force-push of the output to the `deploy` branch, then SSH to the droplet. Don't use `pnpm build` for this, because it enables tracking and Sentry reporting to Excalidraw's accounts.
 
 The SSH key logs in as the non-root `deploy` user, which owns only `/var/www/draw` and `/opt/excalidraw-deploy.git`, and can only run `/usr/local/bin/excalidraw-deploy` (source: `scripts/droplet/excalidraw-deploy.sh`). That script checks out `deploy` into `/var/www/draw`, served at https://draw.jonaslodewegen.nl. Its git data is outside the web folder so it isn't publicly downloadable.
 
@@ -78,9 +83,10 @@ To roll back, revert the commit on `custom` and push.
 
 ### Package boundaries
 
-- Vite, Vitest and `tsconfig.json` all alias `@excalidraw/*` to package source, so the dev server and tests don't need a package build.
+- Internal packages depend on each other via `workspace:*` and resolve to their sources through the `excalidraw-source` export condition (enabled in tsconfig, Vite, Vitest and the esbuild scripts), so the dev server and tests don't need a package build. `publishConfig.exports` holds the published dist exports.
+- A package can't import itself by name: use relative imports inside a package.
 - Packages build with esbuild (`scripts/buildBase.js`, `scripts/buildPackage.js`). The app builds with Vite.
-- `packages/common` and `packages/element` may import only types from `@excalidraw/excalidraw` (enforced by `packages/eslintrc.base.json`).
+- `packages/common`, `packages/element` and `packages/history` may import only types from `@excalidraw/excalidraw` (enforced by `packages/eslintrc.base.json`).
 - Inside `packages/excalidraw`, non-test code must import modules directly, not through the `index.tsx` barrel (enforced by ESLint).
 - Don't import `jotai` directly. Use `packages/excalidraw/editor-jotai.ts` or `excalidraw-app/app-jotai.ts`.
 
@@ -90,11 +96,12 @@ To roll back, revert the commit on `custom` and push.
 
 - **Elements:** elements are treated as immutable except through the mutation helpers, which bump `version` and `versionNonce`; collaboration depends on these. `mutateElement` does not trigger a re-render, so use `scene.mutateElement` when the UI must update, or `newElementWith` for a copy.
 - **Actions:** user commands live in `packages/excalidraw/actions/` and are registered with `register()`. An action returns an `ActionResult`, which `ActionManager` passes to `App.syncActionResult`.
-- **Undo:** every `ActionResult` declares `captureUpdate`, and this decides what enters the undo stack (`CaptureUpdateAction` in `packages/element/src/store.ts`):
+- **Undo:** every `ActionResult` declares `captureUpdate`, and this decides what enters the undo stack (`CaptureUpdateAction` in `packages/history/src/captureUpdate.ts`):
   - `IMMEDIATELY`: most local updates
   - `EVENTUALLY`: steps of an async multi-step process
   - `NEVER`: remote updates and scene initialization
 - **Rendering:** drawing is split across layered canvases in `components/canvases/`. `StaticCanvas` draws scene content (`renderer/staticScene.ts`), `InteractiveCanvas` draws selection and handles (`renderer/interactiveScene.ts`), and `NewElementCanvas` draws the element being created (`renderer/renderNewElementScene.ts`).
+- **UI regions:** hosts add UI to the editor's corners with `<Region area="...">` and `<Region.Item>` (`components/regions/Region.tsx`). Each item declares its priority, how it collapses when space runs out, and whether it shows on mobile.
 
 ### Collaboration (app only)
 
@@ -109,4 +116,4 @@ Vitest runs in jsdom with a mocked canvas (`setupTests.ts`). Editor tests render
 - Math code uses the `Point` type from `packages/math/src/types.ts`, not `{ x, y }`.
 - In hot paths, prefer implementations that avoid allocation, and trade RAM for fewer CPU cycles.
 - Component styles are plain `.scss` files, not CSS modules.
-- Translations: edit only `packages/excalidraw/locales/en.json`. Other locale files are managed through Crowdin.
+- Translations: edit only `packages/excalidraw/locales/en.json`. Other locale files are managed through Crowdin (see `AGENTS.md`).
