@@ -147,7 +147,6 @@ import { fontProviders } from "./data/googleFonts";
 
 import "./index.scss";
 
-import { ExcalidrawPlusPromoBanner } from "./components/ExcalidrawPlusPromoBanner";
 import { AppSidebar } from "./components/AppSidebar";
 import { SceneSwitcher } from "./scenes/SceneSwitcher";
 import { syncSceneIndexFromStorage } from "./scenes/sceneManager";
@@ -1045,15 +1044,7 @@ const ExcalidrawWrapper = () => {
           )}
           {collabAPI && isCollabAvailable && (
             <>
-              {/* not while collaborating (the collaborator list needs the
-                  room); first to go once it doesn't fit */}
-              {!isCollaborating && (
-                <Region.Item collapse="hide" priority={1} mobile="hide">
-                  <ExcalidrawPlusPromoBanner
-                    isSignedIn={isExcalidrawPlusSignedUser}
-                  />
-                </Region.Item>
-              )}
+              {/* the Excalidraw+ promo button is removed in this fork */}
               {collabError.message && (
                 <Region.Item mobile="hide">
                   <CollabError collabError={collabError} />
