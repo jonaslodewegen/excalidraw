@@ -1,7 +1,13 @@
 // Behavior this fork changes on purpose. These tests keep upstream merges from
 // quietly undoing it.
 
-import { render, screen } from "@excalidraw/excalidraw/tests/test-utils";
+import { API } from "@excalidraw/excalidraw/tests/helpers/api";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+} from "@excalidraw/excalidraw/tests/test-utils";
 import { vi } from "vitest";
 
 import ExcalidrawApp from "../App";
@@ -40,5 +46,40 @@ describe("fork customizations", () => {
     // the rest of the top-right area still renders
     expect(screen.getByTestId("scene-switcher-trigger")).toBeTruthy();
     expect(promoBanner).not.toHaveBeenCalled();
+  });
+
+  it("has no Excalidraw+ links or sign-up prompts", async () => {
+    await render(<ExcalidrawApp />);
+
+    const PLUS = /Excalidraw\+|Sign up|Sign in/i;
+    const expectNoPlus = (where: string) => {
+      const found = document.body.textContent?.match(PLUS)?.[0] ?? null;
+      expect({ where, found }).toEqual({ where, found: null });
+    };
+
+    // the welcome screen shows on an empty canvas
+    expectNoPlus("welcome screen");
+
+    fireEvent.click(screen.getByTestId("main-menu-trigger"));
+    expect(screen.getByTestId("dropdown-menu")).toBeTruthy();
+    expectNoPlus("main menu");
+    fireEvent.click(screen.getByTestId("main-menu-trigger"));
+
+    act(() => API.setAppState({ openDialog: { name: "commandPalette" } }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expectNoPlus("command palette");
+
+    act(() => API.setAppState({ openDialog: { name: "jsonExport" } }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expectNoPlus("export dialog");
+    act(() => API.setAppState({ openDialog: null }));
+
+    // these tabs held only Excalidraw+ ads
+    for (const tab of ["comments", "presentation"]) {
+      act(() =>
+        API.setAppState({ openSidebar: { name: "default", tab } as any }),
+      );
+      expectNoPlus(`sidebar ${tab} tab`);
+    }
   });
 });
