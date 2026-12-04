@@ -31,6 +31,7 @@ import { updateBrowserStateVersion } from "../data/tabSync";
 import {
   deleteScene,
   refreshSceneIndex,
+  renameScene,
   withSceneLock,
 } from "../scenes/sceneManager";
 import {
@@ -239,6 +240,11 @@ export const createLocalScenes = ({
       // not reported as a user deletion, or it would be sent back to Drive
       await deleteScene(api, id, { notify: false });
       return true;
+    },
+
+    async rename(id, name) {
+      // the normal rename, so the open scene keeps its undo history
+      await renameScene(api, id, name);
     },
 
     createId: () => randomId(),

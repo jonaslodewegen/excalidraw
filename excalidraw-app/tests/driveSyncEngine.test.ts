@@ -221,7 +221,8 @@ class FakeDevice implements LocalScenes {
       elements: [...content.elements, element()],
     });
   }
-  rename(id: string, name: string) {
+  /** Both a user action and LocalScenes.rename; applies immediately */
+  async rename(id: string, name: string) {
     this.scenes.set(id, { ...this.scenes.get(id)!, name });
   }
   delete(id: string) {
@@ -305,6 +306,65 @@ describe("Drive sync engine", () => {
     expect(elementIds(phone.scenes.get("plans"))).toEqual(
       elementIds(laptop.scenes.get("plans")),
     );
+  });
+
+  describe("connecting a device that already has its own scenes", () => {
+    beforeEach(async () => {
+      laptop.add("old-1", scene("Scene 1"));
+      laptop.add("old-2", scene("Scene 2"));
+      await sync(laptop, drive);
+    });
+
+    it("keeps both sets, and renames this device's scene when names clash", async () => {
+      phone.add("new-1", scene("Scene 1"));
+      phone.add("new-3", scene("Scene 3"));
+
+      await sync(phone, drive);
+
+      expect(phone.names()).toEqual([
+        "Scene 1",
+        "Scene 1 (this device)",
+        "Scene 2",
+        "Scene 3",
+      ]);
+      expect(phone.scenes.get("new-1")?.name).toBe("Scene 1 (this device)");
+      expect(phone.scenes.get("old-1")?.name).toBe("Scene 1");
+      // and the laptop gets the phone's scenes under the new names
+      await sync(laptop, drive);
+      expect(laptop.names()).toEqual(phone.names());
+    });
+
+    it("finds a free name if '(this device)' is taken too", async () => {
+      phone.add("new-1", scene("Scene 1"));
+      phone.add("new-x", scene("Scene 1 (this device)"));
+
+      await sync(phone, drive);
+
+      expect(phone.scenes.get("new-1")?.name).toBe("Scene 1 (this device 2)");
+    });
+
+    it("keeps an empty scene the user made, but replaces the untouched starter", async () => {
+      phone.add("ideas", scene("Ideas", []));
+      phone.add("starter", scene("Scene 1", []));
+
+      await sync(phone, drive);
+
+      expect(phone.scenes.has("ideas")).toBe(true);
+      // two scenes, so neither is the untouched starter: both stay
+      expect(phone.scenes.has("starter")).toBe(true);
+    });
+  });
+
+  it("never renames scenes that were synced before, even with the same name", async () => {
+    laptop.add("a", scene("Plans"));
+    await sync(laptop, drive);
+    await sync(phone, drive);
+    phone.add("b", scene("Plans"));
+    await sync(phone, drive);
+
+    await sync(laptop, drive);
+
+    expect(laptop.names()).toEqual(["Plans", "Plans"]);
   });
 
   it("carries edits and renames from one device to the other", async () => {

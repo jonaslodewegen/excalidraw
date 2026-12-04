@@ -288,6 +288,18 @@ describe("local scenes for Drive sync", () => {
     });
   });
 
+  it("renames through the normal rename, keeping the open scene's undo history", async () => {
+    const { editor, local } = setup([rect("a")]);
+    const id = getSceneIndex().activeSceneId;
+
+    await local.rename(id, "Scene 1 (this device)");
+
+    expect(getSceneIndex().scenes[0].name).toBe("Scene 1 (this device)");
+    expect(editor.appState.name).toBe("Scene 1 (this device)");
+    expect(editor.historyCleared).toBe(0);
+    expect(editor.elements.map((el) => el.id)).toEqual(["a"]);
+  });
+
   it("reports user deletions, so sync can delete them in Drive", async () => {
     const { api } = setup([rect("a")]);
     const second = await createScene(api);

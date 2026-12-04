@@ -13,6 +13,11 @@ export type LocalScene = {
   hash: string;
   /** No elements: an empty scene is never worth uploading on its own */
   isEmpty: boolean;
+  /**
+   * The blank scene every browser starts with, untouched: replaced by Drive's
+   * scenes on a device's first sync. Other empty scenes are kept.
+   */
+  isStarter?: boolean;
 };
 
 export type RemoteScene = {
@@ -98,8 +103,8 @@ export const planSync = ({
     }
   }
 
-  // On a device's first sync, an empty never-synced scene is just the starter
-  // scene every browser gets. Replace it rather than keep it next to Drive's.
+  // On a device's first sync, the untouched starter scene every browser gets is
+  // replaced rather than kept next to Drive's scenes.
   const isFirstSync = baselines.length === 0 && remoteById.size > 0;
 
   const sceneIds = new Set([
@@ -155,7 +160,7 @@ export const planSync = ({
         );
       } else if (!localScene.isEmpty) {
         changes.push({ type: "upload", sceneId, fileId: null });
-      } else if (isFirstSync) {
+      } else if (isFirstSync && localScene.isStarter) {
         localDeletions.push({ type: "deleteLocal", sceneId });
       }
     } else if (deletedIds.has(sceneId)) {

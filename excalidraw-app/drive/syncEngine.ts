@@ -47,6 +47,7 @@ export interface LocalScenes {
   ): Promise<string | null>;
   /** Returns false if it couldn't be removed, e.g. the device's last scene */
   remove(id: string): Promise<boolean>;
+  rename(id: string, name: string): Promise<void>;
   createId(): string;
 }
 
@@ -119,6 +120,9 @@ export const hashScene = (name: string, elements: readonly SyncElement[]) =>
     ].join("\n"),
   );
 
+/** The names new scenes get, e.g. "Scene 1" */
+const DEFAULT_NAME = /^Scene \d+$/;
+
 export const isAuthError = (error: unknown) =>
   error instanceof DriveError && error.status === 401;
 
@@ -186,11 +190,42 @@ export const runSync = async ({
       id: scene.id,
       hash: localHashes.get(scene.id)!,
       isEmpty: !scene.elements.some((element) => !element.isDeleted),
+      isStarter:
+        localScenes.length === 1 &&
+        DEFAULT_NAME.test(scene.name) &&
+        !scene.elements.some((element) => !element.isDeleted),
     })),
     deleted: state.deleted,
     remote,
     baselines: Object.values(state.baselines),
   });
+
+  const localNames = new Map(
+    localScenes.map((scene) => [scene.id, scene.name]),
+  );
+
+  /**
+   * A scene from Drive with the same name as one only on this device, e.g.
+   * two "Scene 1"s on a new device: rename this device's one, so the two can
+   * be told apart. Scenes that were synced before are left alone.
+   */
+  const renameClashingLocalScenes = async (
+    name: string,
+    importedId: string,
+  ) => {
+    for (const [id, localName] of localNames) {
+      if (id === importedId || localName !== name || state.baselines[id]) {
+        continue;
+      }
+      const taken = new Set(localNames.values());
+      let newName = `${name} (this device)`;
+      for (let n = 2; taken.has(newName); n++) {
+        newName = `${name} (this device ${n})`;
+      }
+      await local.rename(id, newName);
+      localNames.set(id, newName);
+    }
+  };
 
   const setBaseline = (
     sceneId: string,
@@ -266,18 +301,21 @@ export const runSync = async ({
       case "import": {
         const content = await drive.download(action.fileId);
         const version = remoteByFileId.get(action.fileId)!.version;
+        let sceneId = action.sceneId;
         if (action.asNew || localIds.has(action.sceneId)) {
           // a copy of another scene's file: give it its own scene ID, and
           // write that to the file, so it isn't seen as a duplicate again
-          const sceneId = local.createId();
+          sceneId = local.createId();
           await local.write(sceneId, content, { expectedHash: null });
           await upload(sceneId, action.fileId, content);
         } else {
-          const hash = await local.write(action.sceneId, content, {
+          const hash = await local.write(sceneId, content, {
             expectedHash: null,
           });
-          setBaseline(action.sceneId, action.fileId, hash!, version);
+          setBaseline(sceneId, action.fileId, hash!, version);
         }
+        localNames.set(sceneId, content.name);
+        await renameClashingLocalScenes(content.name, sceneId);
         report.imported++;
         return;
       }

@@ -14,6 +14,13 @@ const local = (id: string, hash = `h-${id}`, isEmpty = false): LocalScene => ({
   isEmpty,
 });
 
+const starter = (id = "starter"): LocalScene => ({
+  id,
+  hash: `h-${id}`,
+  isEmpty: true,
+  isStarter: true,
+});
+
 const remote = (
   sceneId: string,
   version = "1",
@@ -180,7 +187,7 @@ describe("planSync", () => {
     it("replaces the empty starter scene with the scenes from Drive", () => {
       expectActions(
         plan({
-          local: [local("starter", "h-s", true)],
+          local: [starter()],
           remote: [remote("a"), remote("b")],
         }),
         [
@@ -188,6 +195,13 @@ describe("planSync", () => {
           { type: "import", sceneId: "b", fileId: "f-b", asNew: false },
           { type: "deleteLocal", sceneId: "starter" },
         ],
+      );
+    });
+
+    it("keeps an empty scene the user made, rather than the starter", () => {
+      expectActions(
+        plan({ local: [local("ideas", "h-i", true)], remote: [remote("a")] }),
+        [{ type: "import", sceneId: "a", fileId: "f-a", asNew: false }],
       );
     });
 
@@ -268,7 +282,7 @@ describe("planSync", () => {
 
   it("puts imports before local deletions, so a device is never left with no scenes", () => {
     const actions = plan({
-      local: [local("starter", "h-s", true)],
+      local: [starter()],
       remote: [remote("a")],
     });
     const importAt = actions.findIndex((a) => a.type === "import");
