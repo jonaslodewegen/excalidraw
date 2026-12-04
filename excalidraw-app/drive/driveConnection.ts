@@ -126,6 +126,15 @@ export const getDriveAccessToken = (): string | null =>
     ? token.accessToken
     : null;
 
+/** The linked account, whether or not it currently has a valid token */
+export const getDriveAccount = (): DriveAccount | null => readAccount();
+
+/** Drops a token Drive rejected, so the user is asked to reconnect */
+export const invalidateDriveToken = () => {
+  clearToken();
+  setDisconnectedOrNeedsReconnect();
+};
+
 /** Loads Google's script ahead of a likely reconnect, to keep the popup fast */
 export const preloadGoogleIdentity = () => {
   if (readAccount()) {

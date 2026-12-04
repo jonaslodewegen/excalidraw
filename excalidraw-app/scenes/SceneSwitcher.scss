@@ -98,6 +98,25 @@
     cursor: default;
   }
 
+  .SceneSwitcher__driveStatus--error {
+    color: var(--color-danger);
+  }
+
+  .SceneSwitcher__driveDot {
+    flex-shrink: 0;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+
+    &--warning {
+      background: var(--color-warning, #f59f00);
+    }
+
+    &--error {
+      background: var(--color-danger, #e03131);
+    }
+  }
+
   .SceneSwitcher__driveAccount {
     max-width: 100%;
     overflow: hidden;
