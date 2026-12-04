@@ -13,6 +13,11 @@ import { useEffect, useState } from "react";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { useAtomValue } from "../app-jotai";
+import { DriveMenuItems } from "../drive/DriveMenuItems";
+import {
+  ensureDriveConnectionInitialized,
+  preloadGoogleIdentity,
+} from "../drive/driveConnection";
 
 import {
   createScene,
@@ -88,6 +93,7 @@ export const SceneSwitcher = ({
 
   useEffect(() => {
     refreshSceneIndex();
+    ensureDriveConnectionInitialized();
   }, []);
 
   // switching is disabled during collaboration: saving is paused then, and the
@@ -126,7 +132,13 @@ export const SceneSwitcher = ({
               ? "Scenes can't be switched during collaboration"
               : "Scenes"
           }
-          onToggle={() => setIsOpen((open) => !open)}
+          onToggle={() => {
+            if (!isOpen) {
+              // a returning Drive user may reconnect from this menu
+              preloadGoogleIdentity();
+            }
+            setIsOpen((open) => !open);
+          }}
         >
           <span className="SceneSwitcher__triggerName">
             {activeScene?.name}
@@ -186,6 +198,7 @@ export const SceneSwitcher = ({
           >
             New scene
           </DropdownMenu.Item>
+          <DriveMenuItems run={run} />
         </DropdownMenu.Content>
       </DropdownMenu>
 
