@@ -289,6 +289,25 @@ export const runSync = async ({
           report.skipped++;
           return;
         }
+        if (!state.baselines[action.sceneId]) {
+          // No shared history, e.g. after this browser's sync records were
+          // lost. If both sides hold the same content, it's not a conflict.
+          const remoteHash = hashScene(
+            remoteContent.name,
+            remoteContent.elements,
+          );
+          if (
+            remoteHash === hashScene(localContent.name, localContent.elements)
+          ) {
+            setBaseline(
+              action.sceneId,
+              action.fileId,
+              remoteHash,
+              remoteByFileId.get(action.fileId)!.version,
+            );
+            return;
+          }
+        }
         // Drive's version becomes a new scene, here and in Drive
         const copyId = local.createId();
         const copy = {

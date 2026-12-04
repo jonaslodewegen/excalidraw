@@ -341,6 +341,24 @@ describe("Drive sync engine", () => {
   });
 
   describe("conflicts", () => {
+    it("doesn't make conflict copies when sync history was lost but both sides match", async () => {
+      laptop.add("plans", scene("Plans"));
+      laptop.add("ideas", scene("Ideas"));
+      await sync(laptop, drive);
+      // e.g. site data cleared, then the same scenes restored from a file
+      laptop.state = { folderId: null, baselines: {}, deleted: [] };
+
+      const report = await sync(laptop, drive);
+
+      expect(report.conflicts).toBe(0);
+      expect(laptop.names()).toEqual(["Ideas", "Plans"]);
+      expect([...drive.files.values()]).toHaveLength(2);
+      expect(Object.keys(laptop.state.baselines).sort()).toEqual([
+        "ideas",
+        "plans",
+      ]);
+    });
+
     it("keeps both versions on both devices when both edited", async () => {
       laptop.add("plans", scene("Plans"));
       await sync(laptop, drive);
