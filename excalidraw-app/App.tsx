@@ -143,6 +143,8 @@ import "./index.scss";
 import { SceneSwitcher } from "./scenes/SceneSwitcher";
 import { syncSceneIndexFromStorage } from "./scenes/sceneManager";
 import { getAllSceneFileIds } from "./scenes/sceneStore";
+import { scheduleDriveSync } from "./drive/driveSync";
+import { useDriveSync } from "./drive/useDriveSync";
 
 import type { CollabAPI } from "./collab/Collab";
 
@@ -462,6 +464,8 @@ const ExcalidrawWrapper = () => {
     }
   }, [excalidrawAPI]);
 
+  useDriveSync(excalidrawAPI, () => !!collabAPI?.isCollaborating());
+
   // ?collaborators=<N> — populate the canvas with N static fake
   // collaborators for exercising avatar/UserList UI without a real
   // collab room
@@ -731,6 +735,8 @@ const ExcalidrawWrapper = () => {
     if (collabAPI?.isCollaborating()) {
       collabAPI.syncElements(elements);
     }
+
+    scheduleDriveSync();
 
     // this check is redundant, but since this is a hot path, it's best
     // not to evaludate the nested expression every time

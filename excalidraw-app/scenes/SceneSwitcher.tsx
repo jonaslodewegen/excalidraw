@@ -13,6 +13,12 @@ import { useEffect, useState } from "react";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { useAtomValue } from "../app-jotai";
+import { DriveAttentionDot, DriveMenuItems } from "../drive/DriveMenuItems";
+import {
+  ensureDriveConnectionInitialized,
+  preloadGoogleIdentity,
+} from "../drive/driveConnection";
+import { scheduleDriveSync } from "../drive/driveSync";
 
 import {
   createScene,
@@ -88,6 +94,7 @@ export const SceneSwitcher = ({
 
   useEffect(() => {
     refreshSceneIndex();
+    ensureDriveConnectionInitialized();
   }, []);
 
   // switching is disabled during collaboration: saving is paused then, and the
@@ -108,10 +115,13 @@ export const SceneSwitcher = ({
 
   const run = (operation: () => Promise<unknown>) => {
     setIsOpen(false);
-    operation().catch((error: Error) => {
-      console.error(error);
-      excalidrawAPI.setToast({ message: error.message, closable: true });
-    });
+    operation()
+      // e.g. a rename doesn't change the canvas, so ask for a sync here
+      .then(() => scheduleDriveSync(2000))
+      .catch((error: Error) => {
+        console.error(error);
+        excalidrawAPI.setToast({ message: error.message, closable: true });
+      });
   };
 
   return (
@@ -126,12 +136,19 @@ export const SceneSwitcher = ({
               ? "Scenes can't be switched during collaboration"
               : "Scenes"
           }
-          onToggle={() => setIsOpen((open) => !open)}
+          onToggle={() => {
+            if (!isOpen) {
+              // a returning Drive user may reconnect from this menu
+              preloadGoogleIdentity();
+            }
+            setIsOpen((open) => !open);
+          }}
         >
           <span className="SceneSwitcher__triggerName">
             {activeScene?.name}
           </span>
           <span className="SceneSwitcher__triggerIcon">{chevronDownIcon}</span>
+          <DriveAttentionDot />
         </DropdownMenu.Trigger>
         <DropdownMenu.Content
           className="SceneSwitcher__menu"
@@ -186,6 +203,7 @@ export const SceneSwitcher = ({
           >
             New scene
           </DropdownMenu.Item>
+          <DriveMenuItems run={run} />
         </DropdownMenu.Content>
       </DropdownMenu>
 
