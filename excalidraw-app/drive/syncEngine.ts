@@ -323,7 +323,6 @@ export const runSync = async ({
 
       case "forget": {
         forget(action.sceneId);
-        return;
       }
     }
   };

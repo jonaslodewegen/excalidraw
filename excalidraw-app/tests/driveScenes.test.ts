@@ -50,7 +50,9 @@ const drive = () => createDriveScenes(() => "token-1");
 
 const content = (name = "Plans") => ({
   name,
-  elements: [API.createElement({ type: "rectangle", id: "rect-1" })],
+  elements: [
+    API.createElement({ type: "rectangle", id: "rect-1" }),
+  ] as readonly any[],
   appState: { viewBackgroundColor: "#ffc9c9" },
   files: {},
 });

@@ -217,6 +217,19 @@ const withTransitionLock = async <T>(operation: () => Promise<T>) => {
   }
 };
 
+/** For other code changing scenes, e.g. Drive sync, so it never runs mid-switch */
+export const withSceneLock = withTransitionLock;
+
+const deletionListeners = new Set<(sceneId: string) => void>();
+
+/** Notified when the user deletes a scene, e.g. so sync can delete it in Drive */
+export const onSceneDeleted = (listener: (sceneId: string) => void) => {
+  deletionListeners.add(listener);
+  return () => {
+    deletionListeners.delete(listener);
+  };
+};
+
 export const switchScene = (api: ExcalidrawImperativeAPI, sceneId: string) =>
   withTransitionLock(async () => {
     const index = getIndexForUpdate();
@@ -286,7 +299,12 @@ export const renameScene = async (
   }
 };
 
-export const deleteScene = (api: ExcalidrawImperativeAPI, sceneId: string) =>
+export const deleteScene = (
+  api: ExcalidrawImperativeAPI,
+  sceneId: string,
+  /** notify: false when sync removes a scene deleted elsewhere */
+  { notify = true }: { notify?: boolean } = {},
+) =>
   withTransitionLock(async () => {
     const index = getIndexForUpdate();
     if (index.scenes.length <= 1) {
@@ -321,4 +339,8 @@ export const deleteScene = (api: ExcalidrawImperativeAPI, sceneId: string) =>
     // Done last: if this fails, it leaves unused data rather than a scene in the
     // list with nothing behind it. Its images are removed later by file cleanup.
     await deleteStoredScene(sceneId);
+
+    if (notify) {
+      deletionListeners.forEach((listener) => listener(sceneId));
+    }
   });
