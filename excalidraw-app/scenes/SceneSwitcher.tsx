@@ -13,7 +13,11 @@ import { useEffect, useState } from "react";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { useAtomValue } from "../app-jotai";
-import { DriveAttentionDot, DriveMenuItems } from "../drive/DriveMenuItems";
+import {
+  DriveAttentionDot,
+  DriveMenuItems,
+  useDriveAttention,
+} from "../drive/DriveMenuItems";
 import {
   ensureDriveConnectionInitialized,
   preloadGoogleIdentity,
@@ -89,6 +93,7 @@ export const SceneSwitcher = ({
 }) => {
   const index = useAtomValue(sceneIndexAtom);
   const [isOpen, setIsOpen] = useState(false);
+  const driveAttention = useDriveAttention();
   const [sceneToRename, setSceneToRename] = useState<SceneMeta | null>(null);
   const [sceneToDelete, setSceneToDelete] = useState<SceneMeta | null>(null);
 
@@ -128,7 +133,11 @@ export const SceneSwitcher = ({
     <div className="SceneSwitcher">
       <DropdownMenu open={isOpen}>
         <DropdownMenu.Trigger
-          className="SceneSwitcher__trigger"
+          className={`SceneSwitcher__trigger ${
+            driveAttention
+              ? `SceneSwitcher__trigger--attention-${driveAttention.level}`
+              : ""
+          }`}
           data-testid="scene-switcher-trigger"
           disabled={isCollaborating}
           title={

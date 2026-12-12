@@ -46,7 +46,7 @@ export const DriveAttentionDot = () => {
   }
   return (
     <span
-      className={`SceneSwitcher__driveDot SceneSwitcher__driveDot--${attention.level}`}
+      className="SceneSwitcher__driveDot"
       data-testid="drive-attention"
       title={attention.message}
       aria-label={attention.message}
