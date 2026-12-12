@@ -143,6 +143,7 @@ import "./index.scss";
 import { SceneSwitcher } from "./scenes/SceneSwitcher";
 import { syncSceneIndexFromStorage } from "./scenes/sceneManager";
 import { getAllSceneFileIds } from "./scenes/sceneStore";
+import { applyFeatureDefaults } from "./customizations/featureDefaults";
 import { scheduleDriveSync } from "./drive/driveSync";
 import { useDriveSync } from "./drive/useDriveSync";
 
@@ -227,7 +228,11 @@ const initializeScene = async (opts: {
   );
   const externalUrlMatch = window.location.hash.match(/^#url=(.*)$/);
 
-  const localDataState = importFromLocalStorage();
+  const savedDataState = importFromLocalStorage();
+  const localDataState = {
+    ...savedDataState,
+    appState: applyFeatureDefaults(savedDataState.appState),
+  };
 
   let scene: Omit<
     RestoredDataState,

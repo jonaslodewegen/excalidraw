@@ -164,9 +164,11 @@ const activateScene = async (
     });
     const appState = {
       ...restoreAppState(targetScene.appState, null),
-      // the theme and open sidebar belong to the user, not the scene
+      // the theme, open sidebar and snapping are the user's preferences, not
+      // part of the scene
       theme: currentAppState.theme,
       openSidebar: currentAppState.openSidebar,
+      objectsSnapModeEnabled: currentAppState.objectsSnapModeEnabled,
       name: target.name,
       isLoading: false,
     };

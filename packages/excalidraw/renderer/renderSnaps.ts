@@ -2,7 +2,7 @@ import { pointFrom, type GlobalPoint, type LocalPoint } from "@excalidraw/math";
 
 import { THEME } from "@excalidraw/common";
 
-import type { PointSnapLine, PointerSnapLine } from "../snapping";
+import type { PointSnapLine, PointerSnapLine, SizeSnapLine } from "../snapping";
 import type { InteractiveCanvasAppState } from "../types";
 
 const SNAP_COLOR_LIGHT = "#ff6b6b";
@@ -12,6 +12,8 @@ const SNAP_COLOR_DARK = "#ff9090";
 const SNAP_COLOR_DARK_ZEN = "#da5b5b";
 const SNAP_WIDTH = 1;
 const SNAP_CROSS_SIZE = 2;
+/** Half the length of the ticks at the ends of a size guide */
+const SIZE_TICK_SIZE = 4;
 
 export const renderSnaps = (
   context: CanvasRenderingContext2D,
@@ -58,6 +60,10 @@ export const renderSnaps = (
       context.lineWidth = snapWidth;
       context.strokeStyle = snapColor;
       drawPointsSnapLine(snapLine, context, appState);
+    } else if (snapLine.type === "size") {
+      context.lineWidth = snapWidth;
+      context.strokeStyle = snapColor;
+      drawSizeSnapLine(snapLine, context, appState);
     }
   }
 
@@ -79,6 +85,31 @@ const drawPointsSnapLine = (
   for (const point of pointSnapLine.points) {
     drawCross(point, appState, context);
   }
+};
+
+/** A dimension line with ticks at both ends, like |-----| */
+const drawSizeSnapLine = (
+  sizeSnapLine: SizeSnapLine,
+  context: CanvasRenderingContext2D,
+  appState: InteractiveCanvasAppState,
+) => {
+  const [from, to] = sizeSnapLine.points;
+  const tick = SIZE_TICK_SIZE / appState.zoom.value;
+  const isHorizontal = sizeSnapLine.direction === "horizontal";
+
+  context.beginPath();
+  context.moveTo(from[0], from[1]);
+  context.lineTo(to[0], to[1]);
+  for (const [x, y] of [from, to]) {
+    if (isHorizontal) {
+      context.moveTo(x, y - tick);
+      context.lineTo(x, y + tick);
+    } else {
+      context.moveTo(x - tick, y);
+      context.lineTo(x + tick, y);
+    }
+  }
+  context.stroke();
 };
 
 const drawPointerSnapLine = (

@@ -13,7 +13,11 @@ import {
   getDraggedElementsBounds,
   getElementAbsoluteCoords,
 } from "@excalidraw/element";
-import { isBoundToContainer } from "@excalidraw/element";
+import {
+  isBoundToContainer,
+  isImageElement,
+  isStickyNoteElement,
+} from "@excalidraw/element";
 
 import { getMaximumGroups } from "@excalidraw/element";
 
@@ -115,7 +119,18 @@ export type GapSnapLine = {
   points: PointPair;
 };
 
-export type SnapLine = PointSnapLine | GapSnapLine | PointerSnapLine;
+/** A shape's width or height, drawn as a dimension line beside it */
+export type SizeSnapLine = {
+  type: "size";
+  direction: "horizontal" | "vertical";
+  points: PointPair;
+};
+
+export type SnapLine =
+  | PointSnapLine
+  | GapSnapLine
+  | PointerSnapLine
+  | SizeSnapLine;
 
 // -----------------------------------------------------------------------------
 
@@ -1105,6 +1120,151 @@ const createGapSnapLines = (
   );
 };
 
+// -----------------------------------------------------------------------------
+// Same-size snapping: matching another shape's width or height while resizing
+// or drawing, shown as dimension lines beside every shape of that size.
+
+/** Box-like shapes, whose width and height are worth matching */
+const SIZE_SNAP_TYPES: ReadonlySet<ExcalidrawElement["type"]> = new Set([
+  "rectangle",
+  "diamond",
+  "ellipse",
+  "image",
+  "frame",
+  "magicframe",
+  "embeddable",
+  "iframe",
+  "stickynote",
+]);
+
+const RESIZE_DIRECTIONS: ReadonlySet<string> = new Set([
+  "n",
+  "s",
+  "e",
+  "w",
+  "ne",
+  "nw",
+  "se",
+  "sw",
+]);
+
+/**
+ * Screen pixels between a shape and its size guide: enough to clear the
+ * selection outline and handles of the shape being resized
+ */
+const SIZE_LINE_OFFSET = 14;
+
+type Box = { x1: number; y1: number; x2: number; y2: number };
+
+const isSizeSnappable = (element: ExcalidrawElement) =>
+  SIZE_SNAP_TYPES.has(element.type) &&
+  areRoughlyEqual(element.angle, 0) &&
+  !isBoundToContainer(element);
+
+/** Orders the corners, as a shape can be dragged past its opposite edge */
+const normalizeBox = ({ x1, y1, x2, y2 }: Box): Box => ({
+  x1: Math.min(x1, x2),
+  y1: Math.min(y1, y2),
+  x2: Math.max(x1, x2),
+  y2: Math.max(y1, y2),
+});
+
+const elementBox = (element: ExcalidrawElement): Box => ({
+  x1: element.x,
+  y1: element.y,
+  x2: element.x + element.width,
+  y2: element.y + element.height,
+});
+
+const getSizeReferences = (
+  selectedElements: readonly NonDeletedExcalidrawElement[],
+  app: AppClassProperties,
+): Box[] =>
+  getVisibleAndNonSelectedElements(
+    app.scene.getNonDeletedElements(),
+    selectedElements,
+    app.state,
+    app.scene.getNonDeletedElementsMap(),
+  )
+    .filter(isSizeSnappable)
+    .map(elementBox);
+
+/** The change that makes `size` equal the nearest reference within reach */
+const getNearestSizeDelta = (
+  size: number,
+  references: readonly number[],
+  maxDistance: number,
+): number | null => {
+  let best: number | null = null;
+  for (const reference of references) {
+    const delta = reference - size;
+    if (
+      Math.abs(delta) <= maxDistance &&
+      (best === null || Math.abs(delta) < Math.abs(best))
+    ) {
+      best = delta;
+    }
+  }
+  return best;
+};
+
+/** Per axis, the closer of an alignment snap and a size snap wins */
+const pickSnapOffset = (
+  pointOffset: number | undefined,
+  sizeOffset: number | null,
+) => {
+  if (sizeOffset === null) {
+    return pointOffset ?? 0;
+  }
+  if (
+    pointOffset === undefined ||
+    Math.abs(sizeOffset) < Math.abs(pointOffset)
+  ) {
+    return sizeOffset;
+  }
+  return pointOffset;
+};
+
+const createSizeSnapLines = (
+  box: Box,
+  references: readonly Box[],
+  axes: { width: boolean; height: boolean },
+  zoom: number,
+): SizeSnapLine[] => {
+  const offset = SIZE_LINE_OFFSET / zoom;
+  const width = box.x2 - box.x1;
+  const height = box.y2 - box.y1;
+  const lines: SizeSnapLine[] = [];
+
+  const widthLine = (b: Box): SizeSnapLine => ({
+    type: "size",
+    direction: "horizontal",
+    points: [pointFrom(b.x1, b.y2 + offset), pointFrom(b.x2, b.y2 + offset)],
+  });
+  const heightLine = (b: Box): SizeSnapLine => ({
+    type: "size",
+    direction: "vertical",
+    points: [pointFrom(b.x2 + offset, b.y1), pointFrom(b.x2 + offset, b.y2)],
+  });
+
+  // sizes are exact once snapped, so this only allows for rounding
+  const sameSize = (a: number, b: number) => Math.abs(a - b) < 0.5;
+
+  if (axes.width && width > 0) {
+    const matches = references.filter((r) => sameSize(r.x2 - r.x1, width));
+    if (matches.length) {
+      lines.push(widthLine(box), ...matches.map(widthLine));
+    }
+  }
+  if (axes.height && height > 0) {
+    const matches = references.filter((r) => sameSize(r.y2 - r.y1, height));
+    if (matches.length) {
+      lines.push(heightLine(box), ...matches.map(heightLine));
+    }
+  }
+  return lines;
+};
+
 export const snapResizingElements = (
   // use the latest elements to create snap lines
   selectedElements: readonly NonDeletedExcalidrawElement[],
@@ -1202,9 +1362,54 @@ export const snapResizingElements = (
     minOffset,
   );
 
+  // Same size: a single shape resized freely. Shift (proportional), Alt
+  // (from the center) and shapes that are proportional by default change
+  // both sides or both axes at once, so they're left to alignment only.
+  const resizeHandle =
+    transformHandle && RESIZE_DIRECTIONS.has(transformHandle)
+      ? transformHandle
+      : null;
+  const sizeElement =
+    selectedOriginalElements.length === 1 ? selectedOriginalElements[0] : null;
+  const sizeReferences =
+    resizeHandle && sizeElement && isSizeSnappable(sizeElement)
+      ? getSizeReferences(selectedElements, app)
+      : [];
+  let sizeOffsetX: number | null = null;
+  let sizeOffsetY: number | null = null;
+  const isFreeSingleResize =
+    !!resizeHandle &&
+    !!sizeElement &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !isImageElement(sizeElement) &&
+    !(isStickyNoteElement(sizeElement) && resizeHandle.length === 2);
+  if (resizeHandle && isFreeSingleResize && sizeReferences.length) {
+    if (/[ew]/.test(resizeHandle) && maxX > minX) {
+      const delta = getNearestSizeDelta(
+        maxX - minX,
+        sizeReferences.map((r) => r.x2 - r.x1),
+        snapDistance,
+      );
+      if (delta !== null) {
+        sizeOffsetX = resizeHandle.includes("e") ? delta : -delta;
+      }
+    }
+    if (/[ns]/.test(resizeHandle) && maxY > minY) {
+      const delta = getNearestSizeDelta(
+        maxY - minY,
+        sizeReferences.map((r) => r.y2 - r.y1),
+        snapDistance,
+      );
+      if (delta !== null) {
+        sizeOffsetY = resizeHandle.includes("s") ? delta : -delta;
+      }
+    }
+  }
+
   const snapOffset = {
-    x: nearestSnapsX[0]?.offset ?? 0,
-    y: nearestSnapsY[0]?.offset ?? 0,
+    x: pickSnapOffset(nearestSnapsX[0]?.offset, sizeOffsetX),
+    y: pickSnapOffset(nearestSnapsY[0]?.offset, sizeOffsetY),
   };
 
   // again, once snap offset is calculated
@@ -1237,9 +1442,34 @@ export const snapResizingElements = (
 
   const pointSnapLines = createPointSnapLines(nearestSnapsX, nearestSnapsY);
 
+  // For a free resize the result is known exactly: the dragged edges plus the
+  // snap. Guides drawn from it appear on the same move that snaps, rather than
+  // one move late, as they would from the not yet updated element.
+  const resizedBox: Box | null = isFreeSingleResize
+    ? normalizeBox({
+        x1: minX + (resizeHandle?.includes("w") ? snapOffset.x : 0),
+        x2: maxX + (resizeHandle?.includes("e") ? snapOffset.x : 0),
+        y1: minY + (resizeHandle?.includes("n") ? snapOffset.y : 0),
+        y2: maxY + (resizeHandle?.includes("s") ? snapOffset.y : 0),
+      })
+    : null;
+
+  const sizeSnapLines =
+    resizeHandle && selectedElements.length === 1 && sizeReferences.length
+      ? createSizeSnapLines(
+          resizedBox ?? elementBox(selectedElements[0]),
+          sizeReferences,
+          {
+            width: /[ew]/.test(resizeHandle),
+            height: /[ns]/.test(resizeHandle),
+          },
+          app.state.zoom.value,
+        )
+      : [];
+
   return {
     snapOffset,
-    snapLines: pointSnapLines,
+    snapLines: [...pointSnapLines, ...sizeSnapLines],
   };
 };
 
@@ -1282,9 +1512,46 @@ export const snapNewElement = (
     minOffset,
   );
 
+  // Same size, drawn freely. Shift (a square), Alt (from the center), and
+  // images and sticky notes (proportional by default) are left alone.
+  const sizeReferences = isSizeSnappable(newElement)
+    ? getSizeReferences([newElement], app)
+    : [];
+  let sizeOffsetX: number | null = null;
+  let sizeOffsetY: number | null = null;
+  if (
+    sizeReferences.length &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !isImageElement(newElement) &&
+    !isStickyNoteElement(newElement)
+  ) {
+    // the new shape's size is the distance dragged from its origin
+    if (dragOffset.x !== 0) {
+      const delta = getNearestSizeDelta(
+        Math.abs(dragOffset.x),
+        sizeReferences.map((r) => r.x2 - r.x1),
+        snapDistance,
+      );
+      if (delta !== null) {
+        sizeOffsetX = Math.sign(dragOffset.x) * delta;
+      }
+    }
+    if (dragOffset.y !== 0) {
+      const delta = getNearestSizeDelta(
+        Math.abs(dragOffset.y),
+        sizeReferences.map((r) => r.y2 - r.y1),
+        snapDistance,
+      );
+      if (delta !== null) {
+        sizeOffsetY = Math.sign(dragOffset.y) * delta;
+      }
+    }
+  }
+
   const snapOffset = {
-    x: nearestSnapsX[0]?.offset ?? 0,
-    y: nearestSnapsY[0]?.offset ?? 0,
+    x: pickSnapOffset(nearestSnapsX[0]?.offset, sizeOffsetX),
+    y: pickSnapOffset(nearestSnapsY[0]?.offset, sizeOffsetY),
   };
 
   minOffset.x = 0;
@@ -1309,9 +1576,26 @@ export const snapNewElement = (
 
   const pointSnapLines = createPointSnapLines(nearestSnapsX, nearestSnapsY);
 
+  // as when resizing, draw the guides from where this move puts the shape
+  const drawnBox = normalizeBox({
+    x1: origin.x,
+    y1: origin.y,
+    x2: origin.x + dragOffset.x + snapOffset.x,
+    y2: origin.y + dragOffset.y + snapOffset.y,
+  });
+
+  const sizeSnapLines = sizeReferences.length
+    ? createSizeSnapLines(
+        drawnBox,
+        sizeReferences,
+        { width: true, height: true },
+        app.state.zoom.value,
+      )
+    : [];
+
   return {
     snapOffset,
-    snapLines: pointSnapLines,
+    snapLines: [...pointSnapLines, ...sizeSnapLines],
   };
 };
 

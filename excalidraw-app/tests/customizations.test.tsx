@@ -39,7 +39,32 @@ vi.mock("socket.io-client", () => ({
   }),
 }));
 
+const { h } = window;
+
 describe("fork customizations", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  describe("alignment and same-size guides", () => {
+    it("are on for a first-time visitor", async () => {
+      await render(<ExcalidrawApp />);
+      expect(h.state.objectsSnapModeEnabled).toBe(true);
+    });
+
+    it("stay off after a reload once the user turns them off", async () => {
+      const { unmount } = await render(<ExcalidrawApp />);
+      act(() => API.setAppState({ objectsSnapModeEnabled: false }));
+      // saving is debounced; leaving the window saves straight away
+      window.dispatchEvent(new Event("blur"));
+      unmount();
+
+      await render(<ExcalidrawApp />);
+
+      expect(h.state.objectsSnapModeEnabled).toBe(false);
+    });
+  });
+
   it("doesn't show the Excalidraw+ promo button", async () => {
     await render(<ExcalidrawApp />);
 
