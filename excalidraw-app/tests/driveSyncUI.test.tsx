@@ -96,6 +96,7 @@ describe("Google Drive menu", () => {
 
     // the popup was requested straight from the click
     expect(requests).toHaveLength(1);
+    expect(screen.queryByTestId("drive-attention")).toBeNull();
 
     openMenu();
     await waitFor(() => {
@@ -131,6 +132,11 @@ describe("Google Drive menu", () => {
       expect(screen.getByTestId("drive-reconnect")).toBeTruthy();
     });
     expect(screen.getByText("jonas@example.com")).toBeTruthy();
+    // and the scenes button stands out until the user reconnects
+    expect(screen.getByTestId("drive-attention")).toBeTruthy();
+    expect(screen.getByTestId("scene-switcher-trigger").className).toContain(
+      "SceneSwitcher__trigger--attention-warning",
+    );
   });
 
   it("hides Drive entirely when no client ID is configured", async () => {
