@@ -129,6 +129,21 @@ describe("multi-scene", () => {
     expect(h.state.theme).toBe("dark");
   });
 
+  it("keeps the snapping preference when switching, like the theme", async () => {
+    const firstId = activeSceneId();
+    act(() => {
+      API.setAppState({ objectsSnapModeEnabled: false });
+    });
+    await createSceneFromMenu();
+    expect(h.state.objectsSnapModeEnabled).toBe(false);
+
+    act(() => {
+      API.setAppState({ objectsSnapModeEnabled: true });
+    });
+    await switchFromMenu(firstId);
+    expect(h.state.objectsSnapModeEnabled).toBe(true);
+  });
+
   it("undo after a switch doesn't touch the new scene", async () => {
     const firstId = activeSceneId();
     addRect("first");
