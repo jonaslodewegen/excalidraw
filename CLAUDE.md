@@ -69,6 +69,24 @@ git switch -c feat/next-thing custom
 
 Merge rather than rebase, because `custom` is pushed and shared.
 
+### Expected upstream merge conflicts
+
+Most fork code lives in new files (`excalidraw-app/scenes/`, `excalidraw-app/drive/`, `excalidraw-app/customizations/`, `packages/excalidraw/tests/sizeSnapping.test.tsx`), which never conflict. These upstream files carry fork edits and may conflict when upstream changes them. Keep this list current when a feature touches another upstream file (check with `git diff --name-status master...custom | grep -v '^A'`).
+
+- `packages/excalidraw/snapping.ts`: same-size guides. Adds the `SizeSnapLine` type to the `SnapLine` union, the size helpers (`getSizeReferences`, `getNearestSizeDelta`, `pickSnapOffset`, `createSizeSnapLines`), and size snapping inside `snapResizingElements` and `snapNewElement`. If upstream reworks those two functions, re-apply the size offset (the smaller of the alignment and size offsets wins per axis) and rebuild the size lines from the predicted box.
+- `packages/excalidraw/renderer/renderSnaps.ts`: the `"size"` branch and `drawSizeSnapLine`.
+- `excalidraw-app/App.tsx`:
+  - Excalidraw+ imports, banner, export and sidebar removed. Drop any new Excalidraw+ UI that upstream adds.
+  - `SceneSwitcher`, `useDriveSync` and `scheduleDriveSync` added.
+  - `applyFeatureDefaults` wraps `importFromLocalStorage()` in `initializeScene`.
+  - `clearObsoleteFiles` also keeps the file IDs from inactive scenes (`getAllSceneFileIds`). Keep this if upstream changes the cleanup, or images in other scenes get deleted.
+- `excalidraw-app/components/AppMainMenu.tsx`, `AppWelcomeScreen.tsx`, `AI.tsx`: Excalidraw+ links and sign-in removed.
+- `excalidraw-app/data/LocalData.ts`: the `"sceneSwitch"` saving lock.
+- `excalidraw-app/app_constants.ts`: the `LOCAL_STORAGE_SCENES` key.
+- `CLAUDE.md`: rewritten for this fork. Keep the fork version and pick up only useful upstream additions.
+
+After resolving, run `pnpm test:all`. The fork's tests (`multiScene`, `customizations`, `driveSync*`, `sizeSnapping`) catch most broken re-applications.
+
 ## Deployment
 
 A push to `custom` runs `.github/workflows/deploy-droplet.yml`: tests, then `pnpm build:app:docker`, then a force-push of the output to the `deploy` branch, then SSH to the droplet. Don't use `pnpm build` for this, because it enables tracking and Sentry reporting to Excalidraw's accounts.
