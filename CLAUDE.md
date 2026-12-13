@@ -82,6 +82,7 @@ Most fork code lives in new files (`excalidraw-app/scenes/`, `excalidraw-app/dri
   - `clearObsoleteFiles` also keeps the file IDs from inactive scenes (`getAllSceneFileIds`). Keep this if upstream changes the cleanup, or images in other scenes get deleted.
 - `excalidraw-app/components/AppMainMenu.tsx`, `AppWelcomeScreen.tsx`, `AI.tsx`: Excalidraw+ links and sign-in removed.
 - `excalidraw-app/index.html`: the Simple Analytics script removed, as the privacy policy says there is no analytics. Drop it again if upstream changes that block.
+- `public/robots.txt`: disallows `/about/`, `/privacy/` and `/terms/`, which also carry a `noindex` meta tag.
 - `excalidraw-app/data/LocalData.ts`: the `"sceneSwitch"` saving lock.
 - `excalidraw-app/app_constants.ts`: the `LOCAL_STORAGE_SCENES` key.
 - `CLAUDE.md`: rewritten for this fork. Keep the fork version and pick up only useful upstream additions.
