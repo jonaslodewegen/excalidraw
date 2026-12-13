@@ -71,7 +71,7 @@ Merge rather than rebase, because `custom` is pushed and shared.
 
 ### Expected upstream merge conflicts
 
-Most fork code lives in new files (`excalidraw-app/scenes/`, `excalidraw-app/drive/`, `excalidraw-app/customizations/`, `packages/excalidraw/tests/sizeSnapping.test.tsx`), which never conflict. These upstream files carry fork edits and may conflict when upstream changes them. Keep this list current when a feature touches another upstream file (check with `git diff --name-status master...custom | grep -v '^A'`).
+Most fork code lives in new files (`excalidraw-app/scenes/`, `excalidraw-app/drive/`, `excalidraw-app/customizations/`, `packages/excalidraw/tests/sizeSnapping.test.tsx`, and the static pages in `public/about/`, `public/privacy/`, `public/terms/` and `public/site.css`), which never conflict. These upstream files carry fork edits and may conflict when upstream changes them. Keep this list current when a feature touches another upstream file (check with `git diff --name-status master...custom | grep -v '^A'`).
 
 - `packages/excalidraw/snapping.ts`: same-size guides. Adds the `SizeSnapLine` type to the `SnapLine` union, the size helpers (`getSizeReferences`, `getNearestSizeDelta`, `pickSnapOffset`, `createSizeSnapLines`), and size snapping inside `snapResizingElements` and `snapNewElement`. If upstream reworks those two functions, re-apply the size offset (the smaller of the alignment and size offsets wins per axis) and rebuild the size lines from the predicted box.
 - `packages/excalidraw/renderer/renderSnaps.ts`: the `"size"` branch and `drawSizeSnapLine`.
@@ -81,6 +81,7 @@ Most fork code lives in new files (`excalidraw-app/scenes/`, `excalidraw-app/dri
   - `applyFeatureDefaults` wraps `importFromLocalStorage()` in `initializeScene`.
   - `clearObsoleteFiles` also keeps the file IDs from inactive scenes (`getAllSceneFileIds`). Keep this if upstream changes the cleanup, or images in other scenes get deleted.
 - `excalidraw-app/components/AppMainMenu.tsx`, `AppWelcomeScreen.tsx`, `AI.tsx`: Excalidraw+ links and sign-in removed.
+- `excalidraw-app/index.html`: the Simple Analytics script removed, as the privacy policy says there is no analytics. Drop it again if upstream changes that block.
 - `excalidraw-app/data/LocalData.ts`: the `"sceneSwitch"` saving lock.
 - `excalidraw-app/app_constants.ts`: the `LOCAL_STORAGE_SCENES` key.
 - `CLAUDE.md`: rewritten for this fork. Keep the fork version and pick up only useful upstream additions.
