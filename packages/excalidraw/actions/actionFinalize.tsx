@@ -207,6 +207,7 @@ export const actionFinalize = register<FormData>({
             suggestedBinding: null,
             newElement: null,
             multiElement: null,
+            snapLines: [],
           },
           captureUpdate: CaptureUpdateAction.IMMEDIATELY,
         };
@@ -417,6 +418,7 @@ export const actionFinalize = register<FormData>({
         newElement: null,
         selectionElement: null,
         multiElement: null,
+        snapLines: [],
         editingTextElement: null,
         suggestedBinding: null,
         frameToHighlight: null,

@@ -1,4 +1,5 @@
 import {
+  pointDistance,
   pointFrom,
   pointRotateRads,
   rangeInclusive,
@@ -12,10 +13,16 @@ import {
   getCommonBounds,
   getDraggedElementsBounds,
   getElementAbsoluteCoords,
+  getGlobalFixedPointForBindableElement,
+  LinearElementEditor,
 } from "@excalidraw/element";
 import {
+  isArrowElement,
+  isBindableElement,
   isBoundToContainer,
+  isElbowArrow,
   isImageElement,
+  isLineElement,
   isStickyNoteElement,
 } from "@excalidraw/element";
 
@@ -33,6 +40,7 @@ import type { MaybeTransformHandleType } from "@excalidraw/element";
 import type {
   ElementsMap,
   ExcalidrawElement,
+  ExcalidrawLinearElement,
   NonDeletedExcalidrawElement,
 } from "@excalidraw/element/types";
 
@@ -43,6 +51,10 @@ import type {
 } from "./types";
 
 const SNAP_DISTANCE = 8;
+
+// How far off horizontal or vertical a line can be and still snap. Without
+// this, any short line would be within the snap distance.
+const AXIS_SNAP_MAX_SLOPE = Math.tan((5 * Math.PI) / 180);
 
 // do not comput more gaps per axis than this limit
 // TODO increase or remove once we optimize
@@ -126,11 +138,19 @@ export type SizeSnapLine = {
   points: PointPair;
 };
 
+/** A segment of an arrow or line that is exactly horizontal or vertical */
+export type AxisSnapLine = {
+  type: "axis";
+  direction: "horizontal" | "vertical";
+  points: PointPair;
+};
+
 export type SnapLine =
   | PointSnapLine
   | GapSnapLine
   | PointerSnapLine
-  | SizeSnapLine;
+  | SizeSnapLine
+  | AxisSnapLine;
 
 // -----------------------------------------------------------------------------
 
@@ -1681,6 +1701,197 @@ export const getSnapLinesAtPointer = (
     },
     snapLines: [...verticalSnapLines, ...horizontalSnapLines],
   };
+};
+
+/** Indices of the points connected to the given one by a segment */
+const getNeighborPointIndices = (
+  element: ExcalidrawLinearElement,
+  pointIndex: number,
+) => {
+  const lastIndex = element.points.length - 1;
+  // the first and last points of a polygon are the same corner
+  if (
+    isLineElement(element) &&
+    element.polygon &&
+    lastIndex > 2 &&
+    (pointIndex === 0 || pointIndex === lastIndex)
+  ) {
+    return [1, lastIndex - 1];
+  }
+  return [pointIndex - 1, pointIndex + 1].filter(
+    (index) => index >= 0 && index <= lastIndex,
+  );
+};
+
+/**
+ * The scene point that a segment to `pointIndex` runs from. The end of a
+ * two-point arrow that is bound to a shape slides along the outline as the
+ * other end moves, so that's the point the binding aims at instead.
+ */
+const getSegmentAnchor = (
+  element: ExcalidrawLinearElement,
+  pointIndex: number,
+  elementsMap: ElementsMap,
+): GlobalPoint => {
+  if (isArrowElement(element) && element.points.length === 2) {
+    const binding =
+      pointIndex === 0 ? element.startBinding : element.endBinding;
+    const boundElement = binding && elementsMap.get(binding.elementId);
+    if (boundElement && isBindableElement(boundElement)) {
+      return getGlobalFixedPointForBindableElement(
+        binding.fixedPoint,
+        boundElement,
+        elementsMap,
+      );
+    }
+  }
+  return LinearElementEditor.getPointAtIndexGlobalCoordinates(
+    element,
+    pointIndex,
+    elementsMap,
+  );
+};
+
+/**
+ * Moves the pointer that drags a point of an arrow or line so that a nearly
+ * horizontal or vertical segment becomes exactly that.
+ */
+export const snapLinearPointer = (
+  app: AppClassProperties,
+  event: KeyboardModifiersObject,
+  linearElementEditor: LinearElementEditor,
+  pointIndex: number,
+  pointer: Vector2D,
+): Vector2D => {
+  const elementsMap = app.scene.getNonDeletedElementsMap();
+  const element = LinearElementEditor.getElement(
+    linearElementEditor.elementId,
+    elementsMap,
+  );
+
+  if (
+    !element ||
+    !element.points[pointIndex] ||
+    isElbowArrow(element) ||
+    // locks the angle by itself
+    event.shiftKey ||
+    isGridModeEnabled(app) ||
+    (linearElementEditor.selectedPointsIndices?.length ?? 0) > 1 ||
+    !isSnappingEnabled({ app, event, selectedElements: [element] })
+  ) {
+    return pointer;
+  }
+
+  const { pointerOffset } = linearElementEditor;
+  const x = pointer.x - pointerOffset.x;
+  const y = pointer.y - pointerOffset.y;
+  const snapDistance = getSnapDistance(app.state.zoom.value);
+  const lastIndex = element.points.length - 1;
+
+  // let the ends of a line meet, which closes it
+  if (
+    isLineElement(element) &&
+    !element.polygon &&
+    lastIndex > 1 &&
+    (pointIndex === 0 || pointIndex === lastIndex) &&
+    pointDistance(
+      pointFrom<GlobalPoint>(x, y),
+      LinearElementEditor.getPointAtIndexGlobalCoordinates(
+        element,
+        pointIndex === 0 ? lastIndex : 0,
+        elementsMap,
+      ),
+    ) <= snapDistance
+  ) {
+    return pointer;
+  }
+
+  let offsetX: number | null = null;
+  let offsetY: number | null = null;
+
+  for (const index of getNeighborPointIndices(element, pointIndex)) {
+    const anchor = getSegmentAnchor(element, index, elementsMap);
+    const dx = anchor[0] - x;
+    const dy = anchor[1] - y;
+
+    if (
+      Math.abs(dy) <= snapDistance &&
+      Math.abs(dy) <= Math.abs(dx) * AXIS_SNAP_MAX_SLOPE &&
+      (offsetY === null || Math.abs(dy) < Math.abs(offsetY))
+    ) {
+      offsetY = dy;
+    }
+    if (
+      Math.abs(dx) <= snapDistance &&
+      Math.abs(dx) <= Math.abs(dy) * AXIS_SNAP_MAX_SLOPE &&
+      (offsetX === null || Math.abs(dx) < Math.abs(offsetX))
+    ) {
+      offsetX = dx;
+    }
+  }
+
+  return { x: pointer.x + (offsetX ?? 0), y: pointer.y + (offsetY ?? 0) };
+};
+
+/**
+ * Guides for the segments at the dragged point that are exactly horizontal or
+ * vertical. Reads where the point ended up, as binding may have moved it.
+ */
+export const getAxisSnapLines = (
+  app: AppClassProperties,
+  event: KeyboardModifiersObject,
+  linearElementEditor: LinearElementEditor,
+  pointIndex: number,
+): AxisSnapLine[] => {
+  const elementsMap = app.scene.getNonDeletedElementsMap();
+  const element = LinearElementEditor.getElement(
+    linearElementEditor.elementId,
+    elementsMap,
+  );
+
+  if (
+    !element ||
+    !element.points[pointIndex] ||
+    isElbowArrow(element) ||
+    (linearElementEditor.selectedPointsIndices?.length ?? 0) > 1 ||
+    !isSnappingEnabled({ app, event, selectedElements: [element] })
+  ) {
+    return [];
+  }
+
+  const minLength = getSnapDistance(app.state.zoom.value);
+  const point = LinearElementEditor.getPointAtIndexGlobalCoordinates(
+    element,
+    pointIndex,
+    elementsMap,
+  );
+  const lines: AxisSnapLine[] = [];
+
+  for (const index of getNeighborPointIndices(element, pointIndex)) {
+    const neighbor = LinearElementEditor.getPointAtIndexGlobalCoordinates(
+      element,
+      index,
+      elementsMap,
+    );
+    if (pointDistance(neighbor, point) < minLength) {
+      continue;
+    }
+    if (areRoughlyEqual(neighbor[1], point[1])) {
+      lines.push({
+        type: "axis",
+        direction: "horizontal",
+        points: [neighbor, point],
+      });
+    } else if (areRoughlyEqual(neighbor[0], point[0])) {
+      lines.push({
+        type: "axis",
+        direction: "vertical",
+        points: [neighbor, point],
+      });
+    }
+  }
+
+  return lines;
 };
 
 export const isActiveToolNonLinearSnappable = (
