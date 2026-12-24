@@ -84,6 +84,7 @@ export type ActionName =
   | "changeProjectName"
   | "changeExportBackground"
   | "changeExportEmbedScene"
+  | "changeExportFileType"
   | "changeExportScale"
   | "saveToActiveFile"
   | "saveFileToDisk"
@@ -145,7 +146,8 @@ export type ActionName =
   | "wrapSelectionInFrame"
   | "toggleWrap"
   | "toggleShapeSwitch"
-  | "togglePolygon";
+  | "togglePolygon"
+  | "convertToPieSlice";
 
 export type PanelComponentProps = {
   elements: readonly ExcalidrawElement[];

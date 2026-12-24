@@ -129,8 +129,9 @@ type PointMoveOtherUpdates = {
 };
 
 const BoundTextPositionCache = new WeakMap<
-  ExcalidrawTextElementWithContainer,
+  ExcalidrawLinearElement,
   {
+    text: ExcalidrawTextElementWithContainer;
     containerVersion: ExcalidrawElement["version"];
     textVersion: ExcalidrawElement["version"];
     position: { x: number; y: number };
@@ -434,6 +435,7 @@ export class LinearElementEditor {
           app.state.isMidpointSnappingEnabled &&
           !angleLocked &&
           !app.state.gridModeEnabled,
+        informMutation: app.state.newElement?.id !== element.id,
         ...inside,
       },
     );
@@ -447,18 +449,7 @@ export class LinearElementEditor {
     // Move the arrow over the bindable object in terms of z-index
     if (isBindingElement(element)) {
       if (hit) {
-        moveArrowAboveBindable(
-          LinearElementEditor.getPointGlobalCoordinates(
-            element,
-            element.points[element.points.length - 1],
-            elementsMap,
-          ),
-          element,
-          elements,
-          elementsMap,
-          app.scene,
-          hit,
-        );
+        moveArrowAboveBindable(element, hit, app.scene);
       }
     }
 
@@ -641,6 +632,7 @@ export class LinearElementEditor {
           app.state.isMidpointSnappingEnabled &&
           !angleLocked &&
           !app.state.gridModeEnabled,
+        informMutation: app.state.newElement?.id !== element.id,
         ...inside,
       },
     );
@@ -655,20 +647,7 @@ export class LinearElementEditor {
     // Move the arrow over the bindable object in terms of z-index
     if (isBindingElement(element) && startIsSelected !== endIsSelected) {
       if (hit) {
-        moveArrowAboveBindable(
-          LinearElementEditor.getPointGlobalCoordinates(
-            element,
-            startIsSelected
-              ? element.points[0]
-              : element.points[element.points.length - 1],
-            elementsMap,
-          ),
-          element,
-          elements,
-          elementsMap,
-          app.scene,
-          hit,
-        );
+        moveArrowAboveBindable(element, hit, app.scene);
       }
     }
 
@@ -1206,6 +1185,7 @@ export class LinearElementEditor {
     const boundTextElement = getBoundTextElement(element, elementsMap);
     let boundTextGrabOffset: { x: number; y: number } | null = null;
     if (
+      !event.altKey &&
       !clickedPointIsHandle &&
       // the segment midpoint knob keeps precedence over the label sitting
       // on top of it, so a labeled arrow can still be bent at its middle
@@ -1731,6 +1711,7 @@ export class LinearElementEditor {
       isBindingEnabled?: boolean;
       isMidpointSnappingEnabled?: boolean;
       moveMidPointsWithElement?: boolean;
+      informMutation?: boolean;
       startInside?: boolean;
       endInside?: boolean;
     },
@@ -1804,6 +1785,7 @@ export class LinearElementEditor {
         isDragging: Array.from(pointUpdates.values()).some((t) => t.isDragging),
         isBindingEnabled: options?.isBindingEnabled,
         isMidpointSnappingEnabled: options?.isMidpointSnappingEnabled,
+        informMutation: options?.informMutation,
         startInside: options?.startInside,
         endInside: options?.endInside,
       },
@@ -1922,10 +1904,13 @@ export class LinearElementEditor {
       sceneElementsMap?: NonDeletedSceneElementsMap;
       isBindingEnabled?: boolean;
       isMidpointSnappingEnabled?: boolean;
+      informMutation?: boolean;
       startInside?: boolean;
       endInside?: boolean;
     },
   ) {
+    const informMutation = options?.informMutation ?? true;
+
     if (isElbowArrow(element)) {
       const updates: {
         startBinding?: FixedPointBinding | null;
@@ -1942,7 +1927,7 @@ export class LinearElementEditor {
       updates.points = Array.from(nextPoints);
 
       scene.mutateElement(element, updates, {
-        informMutation: true,
+        informMutation,
         isDragging: options?.isDragging ?? false,
         isBindingEnabled: options?.isBindingEnabled,
         isMidpointSnappingEnabled: options?.isMidpointSnappingEnabled,
@@ -1964,12 +1949,16 @@ export class LinearElementEditor {
         pointFrom(dX, dY),
         element.angle,
       );
-      scene.mutateElement(element, {
-        ...otherUpdates,
-        points: nextPoints,
-        x: element.x + rotatedOffset[0],
-        y: element.y + rotatedOffset[1],
-      });
+      scene.mutateElement(
+        element,
+        {
+          ...otherUpdates,
+          points: nextPoints,
+          x: element.x + rotatedOffset[0],
+          y: element.y + rotatedOffset[1],
+        },
+        { informMutation, isDragging: false },
+      );
     }
   }
 
@@ -2172,10 +2161,12 @@ export class LinearElementEditor {
     elementsMap: ElementsMap,
   ): { x: number; y: number } => {
     // derived on every hit test, bounds query and render of the label, so
-    // memoize on the pair of versions the result depends on
-    const cached = BoundTextPositionCache.get(boundTextElement);
+    // memoize on both objects and their versions. A render-only copy of
+    // the arrow can have the same version but different geometry.
+    const cached = BoundTextPositionCache.get(element);
     if (
       cached &&
+      cached.text === boundTextElement &&
       cached.containerVersion === element.version &&
       cached.textVersion === boundTextElement.version
     ) {
@@ -2188,7 +2179,8 @@ export class LinearElementEditor {
       elementsMap,
     );
 
-    BoundTextPositionCache.set(boundTextElement, {
+    BoundTextPositionCache.set(element, {
+      text: boundTextElement,
       containerVersion: element.version,
       textVersion: boundTextElement.version,
       position,

@@ -13,7 +13,14 @@ import {
   probablySupportsClipboardWriteText,
   readSystemClipboard,
 } from "../clipboard";
-import { DuplicateIcon, cutIcon, pngIcon, svgIcon } from "../components/icons";
+import {
+  DuplicateIcon,
+  copyIcon,
+  cutIcon,
+  pngIcon,
+  svgIcon,
+  pasteIcon,
+} from "../components/icons";
 import { exportCanvas, prepareElementsForExport } from "../data/index";
 import { t } from "../i18n";
 
@@ -55,6 +62,7 @@ export const actionCopy = register<ClipboardEvent | null>({
 export const actionPaste = register({
   name: "paste",
   label: "labels.paste",
+  icon: pasteIcon,
   trackEvent: { category: "element" },
   perform: async (elements, appState, data, app) => {
     let types;
@@ -227,7 +235,6 @@ export const actionCopyAsPng = register({
       });
       return {
         appState: {
-          ...appState,
           toast: {
             message: t("toast.copyToClipboardAsPng", {
               exportSelection: selectedElements.length
@@ -242,10 +249,20 @@ export const actionCopyAsPng = register({
         captureUpdate: CaptureUpdateAction.EVENTUALLY,
       };
     } catch (error: any) {
+      if (
+        error.name === "CLIPBOARD_IMAGE_TOO_BIG" &&
+        app.props.UIOptions.canvasActions.saveAsImage
+      ) {
+        return {
+          appState: {
+            openDialog: { name: "imageExport", confirmClipboardSize: true },
+          },
+          captureUpdate: CaptureUpdateAction.NEVER,
+        };
+      }
       console.error(error);
       return {
         appState: {
-          ...appState,
           errorMessage: error.message,
         },
         captureUpdate: CaptureUpdateAction.EVENTUALLY,
@@ -262,6 +279,7 @@ export const actionCopyAsPng = register({
 export const copyText = register({
   name: "copyText",
   label: "labels.copyText",
+  icon: copyIcon,
   trackEvent: { category: "element" },
   perform: (elements, appState, _, app) => {
     const selectedElements = app.scene.getSelectedElements({

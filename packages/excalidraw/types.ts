@@ -130,6 +130,11 @@ export type {
 
 export type { App };
 
+export type {
+  CollaboratorPointerSample,
+  CollaboratorPointerUpdate,
+} from "./remoteCursors";
+
 export type SocketId = string & { _brand: "SocketId" };
 
 export type Collaborator = Readonly<{
@@ -171,6 +176,17 @@ export type CollaboratorPointer = {
    * @default string collaborator's cursor color
    */
   laserColor?: string;
+  /**
+   * Where the box selection the pointer is dragging started, in scene
+   * coordinates. Collaborators draw the box from there to the cursor.
+   */
+  selectionBoxOrigin?: { x: number; y: number };
+  /**
+   * Where the lasso selection the pointer is drawing started, in scene
+   * coordinates. Collaborators trace it from there along the path the cursor
+   * plays back.
+   */
+  lassoOrigin?: { x: number; y: number };
 };
 
 export type SidebarName = string;
@@ -209,7 +225,6 @@ export type StaticCanvasAppState = Readonly<
     frameRendering: AppState["frameRendering"];
     currentHoveredFontFamily: AppState["currentHoveredFontFamily"];
     hoveredElementIds: AppState["hoveredElementIds"];
-    suggestedBinding: AppState["suggestedBinding"];
     // Cropping
     croppingElementId: AppState["croppingElementId"];
   }
@@ -374,6 +389,8 @@ export interface AppState extends ElementsState {
 
   exportBackground: boolean;
   exportEmbedScene: boolean;
+  /** file type last picked in the image export dialog */
+  exportFileType: "png" | "svg";
   exportWithDarkMode: boolean;
   exportScale: number;
   currentItemStickynoteStrokeColor: string;
@@ -404,7 +421,8 @@ export interface AppState extends ElementsState {
   openSidebar: { name: SidebarName; tab?: SidebarTabName } | null;
   openDialog:
     | null
-    | { name: "imageExport" | "help" | "jsonExport" }
+    | { name: "imageExport"; confirmClipboardSize?: boolean }
+    | { name: "help" | "jsonExport" }
     | { name: "ttd"; tab: "text-to-diagram" | "mermaid" }
     | { name: "commandPalette" }
     | { name: "settings" }
@@ -955,7 +973,7 @@ export interface ExcalidrawProps {
   onInitialize?: (api: ExcalidrawImperativeAPI) => void;
   isCollaborating?: boolean;
   onPointerUpdate?: (payload: {
-    pointer: { x: number; y: number; tool: "pointer" | "laser" };
+    pointer: CollaboratorPointer;
     button: "down" | "up";
     pointersMap: Gesture["pointers"];
   }) => void;
@@ -1307,6 +1325,7 @@ export type AppClassProperties = {
   id: App["id"];
   onInsertElements: App["onInsertElements"];
   onExportImage: App["onExportImage"];
+  onPngSaveEmitter: App["onPngSaveEmitter"];
   viewport: App["viewport"];
   wheel: App["wheel"];
   addFiles: App["addFiles"];
@@ -1325,6 +1344,7 @@ export type AppClassProperties = {
   text: App["text"];
   textTool: App["textTool"];
   cursor: App["cursor"];
+  ellipseArc: App["ellipseArc"];
   bucketFill: App["bucketFill"];
   duplicate: App["duplicate"];
   toolDrag: App["toolDrag"];
@@ -1346,6 +1366,8 @@ export type AppClassProperties = {
   onStateChange: App["onStateChange"];
 
   lastPointerMoveCoords: App["lastPointerMoveCoords"];
+  remoteCursors: App["remoteCursors"];
+  remoteTransforms: App["remoteTransforms"];
   lastPointerMoveEvent: App["lastPointerMoveEvent"];
   bindModeHandler: App["bindModeHandler"];
 
@@ -1531,6 +1553,17 @@ export interface ExcalidrawImperativeAPI {
   setActiveTool: InstanceType<typeof App>["setActiveTool"];
   setCursor: InstanceType<typeof App>["cursor"]["set"];
   resetCursor: InstanceType<typeof App>["cursor"]["reset"];
+  /**
+   * Moves a collaborator's cursor. Prefer this over setting
+   * `Collaborator.pointer` via `updateScene()`: it doesn't re-render the
+   * editor, and when `samples` are passed, the cursor smoothly replays the
+   * exact path the remote pointer took.
+   *
+   * The collaborator must also be present in `appState.collaborators`.
+   */
+  updateCollaboratorPointer: InstanceType<
+    typeof App
+  >["updateCollaboratorPointer"];
   toggleSidebar: InstanceType<typeof App>["toggleSidebar"];
   getEditorInterface: () => EditorInterface;
   /**
