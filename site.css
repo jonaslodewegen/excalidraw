@@ -1,0 +1,137 @@
+/* Shared styles for the static pages: /about/, /privacy/ and /terms/ */
+
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --text: #1b1b1f;
+  --muted: #5c5c66;
+  --line: #e4e4ea;
+  --accent: #5b57d1;
+  --accent-soft: #eeedfc;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #121212;
+    --text: #ececf1;
+    --muted: #a3a3ad;
+    --line: #2c2c33;
+    --accent: #a8a5ff;
+    --accent-soft: #22213a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0 1.25rem;
+  background: var(--bg);
+  color: var(--text);
+  font: 1rem/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.page {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding-block: 1.5rem 4rem;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+nav .brand {
+  margin-right: auto;
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+}
+
+nav a[aria-current="page"] {
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+a {
+  color: var(--accent);
+}
+
+h1 {
+  margin: 2.5rem 0 0.25rem;
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+h2 {
+  margin: 2.25rem 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+.meta,
+footer {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.lead {
+  font-size: 1.15rem;
+}
+
+.box {
+  margin: 1.5rem 0;
+  padding: 1rem 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--accent-soft);
+}
+
+.box > :first-child {
+  margin-top: 0;
+}
+
+.box > :last-child {
+  margin-bottom: 0;
+}
+
+.caps {
+  text-transform: uppercase;
+  font-size: 0.92rem;
+}
+
+.button {
+  display: inline-block;
+  margin: 0.5rem 0;
+  padding: 0.6rem 1.2rem;
+  border-radius: 0.5rem;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+ul {
+  padding-left: 1.25rem;
+}
+
+li + li {
+  margin-top: 0.35rem;
+}
+
+code {
+  font-size: 0.9em;
+}
+
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}

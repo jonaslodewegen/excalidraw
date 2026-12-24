@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /about/
+Disallow: /privacy/
+Disallow: /terms/
+
+Sitemap: https://excalidraw.com/sitemap.xml
