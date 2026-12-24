@@ -307,8 +307,10 @@ import {
 import { editorJotaiStore, type WritableAtom } from "../editor-jotai";
 import { ImageSceneDataError } from "../errors";
 import {
+  getAxisSnapLines,
   getSnapLinesAtPointer,
   isActiveToolNonLinearSnappable,
+  snapLinearPointer,
   snapNewElement,
   isSnappingEnabled,
   getVisibleGaps,
@@ -7073,6 +7075,7 @@ class App extends React.Component<AppProps, AppState> {
     } else if (
       !this.state.newElement &&
       !this.state.selectedElementsAreBeingDragged &&
+      !this.state.selectedLinearElement?.isDragging &&
       !this.state.selectionElement
     ) {
       this.setState((prevState) => {
@@ -7275,12 +7278,20 @@ class App extends React.Component<AppProps, AppState> {
           "Expected selectedLinearElement to be set to operate on a linear element",
         );
 
-        const newState = LinearElementEditor.handlePointerMove(
-          event.nativeEvent,
-          this,
-          scenePointerX,
-          scenePointerY,
-          this.state.selectedLinearElement,
+        const linearElementEditor = this.state.selectedLinearElement;
+        const newState = this.moveLinearPoint(
+          event,
+          linearElementEditor,
+          multiElement.points.length - 1,
+          { x: scenePointerX, y: scenePointerY },
+          (pointer) =>
+            LinearElementEditor.handlePointerMove(
+              event.nativeEvent,
+              this,
+              pointer.x,
+              pointer.y,
+              linearElementEditor,
+            ),
         );
         if (newState) {
           this.setState(newState);
@@ -8699,10 +8710,13 @@ class App extends React.Component<AppProps, AppState> {
       ) {
         this.actionManager.executeAction(actionFinalize, "ui", {
           event: event.nativeEvent,
-          sceneCoords: {
-            x: pointerDownState.origin.x,
-            y: pointerDownState.origin.y,
-          },
+          sceneCoords: snapLinearPointer(
+            this,
+            event,
+            selectedLinearElement,
+            multiElement.points.length - 1,
+            pointerDownState.origin,
+          ),
         });
         return;
       }
@@ -9355,12 +9369,19 @@ class App extends React.Component<AppProps, AppState> {
             return;
           }
 
-          const newState = LinearElementEditor.handlePointDragging(
+          const newState = this.moveLinearPoint(
             event,
-            this,
-            pointerCoords.x,
-            pointerCoords.y,
             linearElementEditor,
+            linearElementEditor.initialState.lastClickedPoint,
+            pointerCoords,
+            (pointer) =>
+              LinearElementEditor.handlePointDragging(
+                event,
+                this,
+                pointer.x,
+                pointer.y,
+                linearElementEditor,
+              ),
           );
 
           if (newState) {
@@ -9537,14 +9558,22 @@ class App extends React.Component<AppProps, AppState> {
             };
           }
 
+          const editor = linearElementEditor;
           this.setState({
             newElement,
-            ...LinearElementEditor.handlePointDragging(
+            ...this.moveLinearPoint(
               event,
-              this,
-              gridX,
-              gridY,
-              linearElementEditor,
+              editor,
+              editor.initialState.lastClickedPoint,
+              { x: gridX, y: gridY },
+              (pointer) =>
+                LinearElementEditor.handlePointDragging(
+                  event,
+                  this,
+                  pointer.x,
+                  pointer.y,
+                  editor,
+                ),
             )!,
           });
         } else {
@@ -9559,6 +9588,33 @@ class App extends React.Component<AppProps, AppState> {
         pointerDownState,
       );
     }, this.ownerWindow);
+  }
+
+  /**
+   * Moves a point of an arrow or line with `move`, handing it the pointer
+   * snapped to horizontal or vertical, and shows a guide if that's how the
+   * line ends up.
+   */
+  private moveLinearPoint<T>(
+    event: PointerEvent | React.PointerEvent<HTMLCanvasElement>,
+    linearElementEditor: LinearElementEditor,
+    pointIndex: number,
+    pointer: { x: number; y: number },
+    move: (pointer: { x: number; y: number }) => T,
+  ): T {
+    const result = move(
+      snapLinearPointer(this, event, linearElementEditor, pointIndex, pointer),
+    );
+    const snapLines = getAxisSnapLines(
+      this,
+      event,
+      linearElementEditor,
+      pointIndex,
+    );
+    this.setState((prevState) =>
+      snapLines.length || prevState.snapLines.length ? { snapLines } : null,
+    );
+    return result;
   }
 
   // Returns whether the pointer move happened over either scrollbar
@@ -9738,6 +9794,21 @@ class App extends React.Component<AppProps, AppState> {
         }
       }
 
+      // where the dragged point of a linear element was snapped to, as binding
+      // looks at the pointer again
+      const linearElementEditor = this.state.selectedLinearElement;
+      const linearSceneCoords =
+        linearElementEditor &&
+        (linearElementEditor.isDragging || isLinearElement(newElement))
+          ? snapLinearPointer(
+              this,
+              childEvent,
+              linearElementEditor,
+              linearElementEditor.initialState.lastClickedPoint,
+              sceneCoords,
+            )
+          : sceneCoords;
+
       // Handle end of dragging a point of a linear element, might close a loop
       // and sets binding element
       if (
@@ -9761,7 +9832,7 @@ class App extends React.Component<AppProps, AppState> {
           );
           this.actionManager.executeAction(actionFinalize, "ui", {
             event: childEvent,
-            sceneCoords,
+            sceneCoords: linearSceneCoords,
             hitBoundText: pointerDownState.hit.arrowLabel,
           });
           if (editingLinearElement !== this.state.selectedLinearElement) {
@@ -9819,7 +9890,7 @@ class App extends React.Component<AppProps, AppState> {
           });
           this.actionManager.executeAction(actionFinalize, "ui", {
             event: childEvent,
-            sceneCoords,
+            sceneCoords: linearSceneCoords,
             hitBoundText: pointerDownState.hit.arrowLabel,
           });
         }
@@ -9951,7 +10022,7 @@ class App extends React.Component<AppProps, AppState> {
           if (isLinearElement(newElement)) {
             this.actionManager.executeAction(actionFinalize, "ui", {
               event: childEvent,
-              sceneCoords,
+              sceneCoords: linearSceneCoords,
             });
           }
           this.setState({ suggestedBinding: null });

@@ -2,7 +2,12 @@ import { pointFrom, type GlobalPoint, type LocalPoint } from "@excalidraw/math";
 
 import { THEME } from "@excalidraw/common";
 
-import type { PointSnapLine, PointerSnapLine, SizeSnapLine } from "../snapping";
+import type {
+  AxisSnapLine,
+  PointSnapLine,
+  PointerSnapLine,
+  SizeSnapLine,
+} from "../snapping";
 import type { InteractiveCanvasAppState } from "../types";
 
 const SNAP_COLOR_LIGHT = "#ff6b6b";
@@ -14,6 +19,8 @@ const SNAP_WIDTH = 1;
 const SNAP_CROSS_SIZE = 2;
 /** Half the length of the ticks at the ends of a size guide */
 const SIZE_TICK_SIZE = 4;
+/** How far a straight-line guide runs past the ends of its segment */
+const AXIS_OVERHANG = 12;
 
 export const renderSnaps = (
   context: CanvasRenderingContext2D,
@@ -64,6 +71,10 @@ export const renderSnaps = (
       context.lineWidth = snapWidth;
       context.strokeStyle = snapColor;
       drawSizeSnapLine(snapLine, context, appState);
+    } else if (snapLine.type === "axis") {
+      context.lineWidth = snapWidth;
+      context.strokeStyle = snapColor;
+      drawAxisSnapLine(snapLine, context, appState);
     }
   }
 
@@ -110,6 +121,36 @@ const drawSizeSnapLine = (
     }
   }
   context.stroke();
+};
+
+/** A line along a straight segment that sticks out at both ends */
+const drawAxisSnapLine = (
+  axisSnapLine: AxisSnapLine,
+  context: CanvasRenderingContext2D,
+  appState: InteractiveCanvasAppState,
+) => {
+  const [a, b] = axisSnapLine.points;
+
+  if (appState.zenModeEnabled) {
+    drawCross(a, appState, context);
+    drawCross(b, appState, context);
+    return;
+  }
+
+  const overhang = AXIS_OVERHANG / appState.zoom.value;
+  if (axisSnapLine.direction === "horizontal") {
+    drawLine(
+      pointFrom<GlobalPoint>(Math.min(a[0], b[0]) - overhang, a[1]),
+      pointFrom<GlobalPoint>(Math.max(a[0], b[0]) + overhang, a[1]),
+      context,
+    );
+  } else {
+    drawLine(
+      pointFrom<GlobalPoint>(a[0], Math.min(a[1], b[1]) - overhang),
+      pointFrom<GlobalPoint>(a[0], Math.max(a[1], b[1]) + overhang),
+      context,
+    );
+  }
 };
 
 const drawPointerSnapLine = (

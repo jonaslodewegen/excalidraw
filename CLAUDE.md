@@ -71,10 +71,12 @@ Merge rather than rebase, because `custom` is pushed and shared.
 
 ### Expected upstream merge conflicts
 
-Most fork code lives in new files (`excalidraw-app/scenes/`, `excalidraw-app/drive/`, `excalidraw-app/customizations/`, `packages/excalidraw/tests/sizeSnapping.test.tsx`, and the static pages in `public/about/`, `public/privacy/`, `public/terms/` and `public/site.css`), which never conflict. These upstream files carry fork edits and may conflict when upstream changes them. Keep this list current when a feature touches another upstream file (check with `git diff --name-status master...custom | grep -v '^A'`).
+Most fork code lives in new files (`excalidraw-app/scenes/`, `excalidraw-app/drive/`, `excalidraw-app/customizations/`, `packages/excalidraw/tests/sizeSnapping.test.tsx`, `packages/excalidraw/tests/axisSnapping.test.tsx`, and the static pages in `public/about/`, `public/privacy/`, `public/terms/` and `public/site.css`), which never conflict. These upstream files carry fork edits and may conflict when upstream changes them. Keep this list current when a feature touches another upstream file (check with `git diff --name-status master...custom | grep -v '^A'`).
 
-- `packages/excalidraw/snapping.ts`: same-size guides. Adds the `SizeSnapLine` type to the `SnapLine` union, the size helpers (`getSizeReferences`, `getNearestSizeDelta`, `pickSnapOffset`, `createSizeSnapLines`), and size snapping inside `snapResizingElements` and `snapNewElement`. If upstream reworks those two functions, re-apply the size offset (the smaller of the alignment and size offsets wins per axis) and rebuild the size lines from the predicted box.
-- `packages/excalidraw/renderer/renderSnaps.ts`: the `"size"` branch and `drawSizeSnapLine`.
+- `packages/excalidraw/snapping.ts`: same-size guides. Adds the `SizeSnapLine` type to the `SnapLine` union, the size helpers (`getSizeReferences`, `getNearestSizeDelta`, `pickSnapOffset`, `createSizeSnapLines`), and size snapping inside `snapResizingElements` and `snapNewElement`. If upstream reworks those two functions, re-apply the size offset (the smaller of the alignment and size offsets wins per axis) and rebuild the size lines from the predicted box. Also the straight-line guides for arrows and lines: the `AxisSnapLine` type, `snapLinearPointer` and `getAxisSnapLines`.
+- `packages/excalidraw/renderer/renderSnaps.ts`: the `"size"` and `"axis"` branches, `drawSizeSnapLine` and `drawAxisSnapLine`.
+- `packages/excalidraw/components/App.tsx`: straight-line snapping. `moveLinearPoint` wraps the pointer-move calls to `LinearElementEditor.handlePointerMove` and `handlePointDragging`, `actionFinalize` gets the snapped pointer (`linearSceneCoords` on release, `snapLinearPointer` on click), and the hover code doesn't clear `snapLines` while a point is dragged.
+- `packages/excalidraw/actions/actionFinalize.tsx`: clears `snapLines` when a line is finished.
 - `excalidraw-app/App.tsx`:
   - Excalidraw+ imports, banner, export and sidebar removed. Drop any new Excalidraw+ UI that upstream adds.
   - `SceneSwitcher`, `useDriveSync` and `scheduleDriveSync` added.
@@ -87,7 +89,7 @@ Most fork code lives in new files (`excalidraw-app/scenes/`, `excalidraw-app/dri
 - `excalidraw-app/app_constants.ts`: the `LOCAL_STORAGE_SCENES` key.
 - `CLAUDE.md`: rewritten for this fork. Keep the fork version and pick up only useful upstream additions.
 
-After resolving, run `pnpm test:all`. The fork's tests (`multiScene`, `customizations`, `driveSync*`, `sizeSnapping`) catch most broken re-applications.
+After resolving, run `pnpm test:all`. The fork's tests (`multiScene`, `customizations`, `driveSync*`, `sizeSnapping`, `axisSnapping`) catch most broken re-applications.
 
 ## Deployment
 
